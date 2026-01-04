@@ -204,6 +204,9 @@ public struct MultiThumbSliderConfiguration: Sendable {
 ///         print("Stopped dragging thumb \(thumbIndex)")
 ///     }
 /// ```
+///
+/// Values do not need to be pre-sorted; thumb constraints are based on each
+/// thumb's position along the track rather than array order.
 public struct MultiThumbSlider: View {
     @Binding private var values: [Double]
     private let range: ClosedRange<Double>
@@ -257,6 +260,37 @@ public struct MultiThumbSlider: View {
         let rawValue = range.lowerBound + position * (range.upperBound - range.lowerBound)
         let steppedValue = (rawValue / step).rounded() * step
         return min(max(steppedValue, range.lowerBound), range.upperBound)
+    }
+
+    private func constrainedValue(for index: Int, newValue: Double) -> Double {
+        guard values.count > 1 else {
+            return min(max(newValue, range.lowerBound), range.upperBound)
+        }
+
+        let sortedByValue = values.enumerated()
+            .sorted { lhs, rhs in
+                if lhs.element == rhs.element {
+                    return lhs.offset < rhs.offset
+                }
+                return lhs.element < rhs.element
+            }
+        guard let sortedIndex = sortedByValue.firstIndex(where: { $0.offset == index }) else {
+            return min(max(newValue, range.lowerBound), range.upperBound)
+        }
+
+        let lowerNeighbor = sortedIndex > 0 ? sortedByValue[sortedIndex - 1].offset : nil
+        let upperNeighbor = sortedIndex + 1 < sortedByValue.count ? sortedByValue[sortedIndex + 1].offset : nil
+
+        var lowerLimit = range.lowerBound
+        var upperLimit = range.upperBound
+        if let lowerNeighbor {
+            lowerLimit = values[lowerNeighbor] + step
+        }
+        if let upperNeighbor {
+            upperLimit = values[upperNeighbor] - step
+        }
+
+        return min(max(newValue, lowerLimit), upperLimit)
     }
     
     public var body: some View {
@@ -326,14 +360,7 @@ public struct MultiThumbSlider: View {
                                 let newValue = valueForPosition(clampedPosition)
                                 
                                 // Ensure values don't cross each other
-                                var constrainedValue = newValue
-                                if values.count > 1 {
-                                    if index == 0 {
-                                        constrainedValue = min(newValue, values[1] - step)
-                                    } else if index == 1 {
-                                        constrainedValue = max(newValue, values[0] + step)
-                                    }
-                                }
+                                let constrainedValue = constrainedValue(for: index, newValue: newValue)
                                 
                                 if values[index] != constrainedValue {
                                     values[index] = constrainedValue
