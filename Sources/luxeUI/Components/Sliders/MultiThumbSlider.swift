@@ -250,7 +250,8 @@ public struct MultiThumbSlider: View {
     }
     
     private func normalizedPosition(for value: Double) -> Double {
-        (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        let clamped = min(max(value, range.lowerBound), range.upperBound)
+        return (clamped - range.lowerBound) / (range.upperBound - range.lowerBound)
     }
     
     private func valueForPosition(_ position: Double) -> Double {
